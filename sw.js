@@ -95,21 +95,35 @@ function encodeTarget(value) {
   );
 }
 
+// Load the link guard in every proxied page, so links inside the frame go
+// through the proxy and never to the raw site.
+function withLinkGuard(html) {
+  const base = self.__PRIVATE_KAHOOT_BASE__ || "/";
+  const tag = '<script src="' + base + 'work/gate-links.js"></script>';
+  if (html.includes(tag)) return html;
+
+  const head = /<head(\s[^>]*)?>/i.exec(html);
+  if (!head) return tag + html;
+
+  const at = head.index + head[0].length;
+  return html.slice(0, at) + tag + html.slice(at);
+}
+
 function rewriteTargetHtml(response) {
   const type = response.headers.get("content-type") || "";
   if (!type.toLowerCase().includes("text/html")) return response;
 
   return response.clone().text().then((html) => {
-    if (!/(?:x-network\.lol|kahoot\.it|kahoot\.com)/i.test(html)) {
-      return response;
-    }
-
     const prefix = self.__dynamic$config.prefix;
-    const rewritten = html.replace(
-      /(src|href|action|data)=(["'])(https?:\/\/(?:[^"']*\.)?(?:x-network\.lol|kahoot\.it|kahoot\.com)(?:\/[^"']*)?)\2/gi,
-      (match, attribute, quote, url) =>
-        attribute + "=" + quote + prefix + encodeTarget(url) + quote
-    );
+    const body = /(?:x-network\.lol|kahoot\.it|kahoot\.com)/i.test(html)
+      ? html.replace(
+          /(src|href|action|data)=(["'])(https?:\/\/(?:[^"']*\.)?(?:x-network\.lol|kahoot\.it|kahoot\.com)(?:\/[^"']*)?)\2/gi,
+          (match, attribute, quote, url) =>
+            attribute + "=" + quote + prefix + encodeTarget(url) + quote
+        )
+      : html;
+
+    const rewritten = withLinkGuard(body);
 
     const headers = new Headers(response.headers);
     headers.delete("content-length");
