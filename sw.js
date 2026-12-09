@@ -99,7 +99,7 @@ function encodeTarget(value) {
 // through the proxy and never to the raw site.
 function withLinkGuard(html) {
   const base = self.__PRIVATE_KAHOOT_BASE__ || "/";
-  const tag = '<script src="' + base + 'work/gate-links.js"></script>';
+  const tag = '<script src="' + base + 'work/gate-links.js?v=2"></script>';
   if (html.includes(tag)) return html;
 
   const head = /<head(\s[^>]*)?>/i.exec(html);

@@ -76,7 +76,8 @@
     if (!link) return;
 
     var href = link.getAttribute("href");
-    if (!href || /^\s*javascript:/i.test(href)) return;
+    // "#" links only scroll this page; javascript: links are page buttons.
+    if (!href || href.charAt(0) === "#" || /^\s*javascript:/i.test(href)) return;
     if (link.hasAttribute("download")) return;
 
     var proxied = proxyUrlFor(link.href);
@@ -93,8 +94,16 @@
       event.shiftKey;
 
     if (wantsTab) {
-      var opened = window.open(proxied, "_blank", "noopener");
-      if (!opened) location.assign(proxied);
+      var opened = window.open(proxied, "_blank");
+      if (opened) {
+        try {
+          opened.opener = null;
+        } catch (error) {
+          // The new tab is still proxied; its opener just stays set.
+        }
+      } else {
+        location.assign(proxied);
+      }
       return;
     }
 
