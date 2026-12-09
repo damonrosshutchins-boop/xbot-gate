@@ -1,26 +1,28 @@
 // Access gate and warning step.
 //
 // Only a salted PBKDF2-SHA256 verifier is stored here; the access password is
-// not in this repository. The iframe does not start until the password matches
-// and the third-party warning is acknowledged. A successful unlock lasts for
-// the tab's session, so reloads stay open.
+// not in this repository. The proxy is not unlocked and the page does not
+// navigate until the password matches and the third-party warning is
+// acknowledged.
 (function () {
   'use strict';
 
   var unlockKeyEl = document.querySelector('meta[name="x-gate-unlock-key"]');
   var STORAGE_KEY = unlockKeyEl ? unlockKeyEl.content : 'x-gate-unlocked';
+  var targetEl = document.querySelector('meta[name="x-gate-target"]');
+  var TARGET = targetEl ? targetEl.content : '';
   var ITERATIONS = 600000;
   var SALT = '9f1804968cc8621a71b9bb67c662cc5e';
   var HASH = 'c5c36ac9aa786147635a3f0ce91b0861eefa6ccf7366e58b29bb5c41b0a560cc';
 
+  var path = location.pathname || '/';
+  var base = path.slice(0, path.lastIndexOf('/') + 1);
+
   var gate = document.getElementById('gate');
-  var site = document.getElementById('site');
-  var frame = document.getElementById('game');
-  var loading = document.getElementById('loading');
-  var statusEl = document.getElementById('status');
   var passwordStep = document.getElementById('gate-password-step');
   var warningStep = document.getElementById('gate-warning-step');
   var warningTitle = document.getElementById('gate-warning-title');
+  var statusEl = document.getElementById('gate-status');
   var form = document.getElementById('gate-form');
   var input = document.getElementById('gate-password');
   var errorEl = document.getElementById('gate-error');
@@ -30,7 +32,6 @@
   var backButton = document.getElementById('gate-back');
 
   var busy = false;
-  var appLoaded = false;
 
   function showError(message) {
     if (!errorEl) return;
@@ -69,49 +70,6 @@
     input.focus();
   }
 
-  function setLocked(locked) {
-    document.documentElement.classList.toggle('unlocked', !locked);
-    gate.hidden = !locked;
-    if (locked) {
-      site.setAttribute('inert', '');
-      site.setAttribute('aria-hidden', 'true');
-    } else {
-      site.removeAttribute('inert');
-      site.setAttribute('aria-hidden', 'false');
-    }
-  }
-
-  function loadApp() {
-    if (appLoaded || !frame) return;
-    appLoaded = true;
-    var src = frame.getAttribute('data-src');
-    if (!src) {
-      setStatus('This page has no target set.');
-      return;
-    }
-    frame.addEventListener('load', function () {
-      if (loading) loading.classList.add('done');
-      setStatus('');
-    });
-    // A frame opened in a background tab can finish loading before this
-    // handler is attached, which would leave the overlay up for good.
-    setTimeout(function () {
-      if (loading) loading.classList.add('done');
-      setStatus('');
-    }, 8000);
-    frame.src = src;
-  }
-
-  function openSite(remember) {
-    setLocked(false);
-    if (remember) {
-      try { sessionStorage.setItem(STORAGE_KEY, '1'); } catch (e) { /* private mode */ }
-    }
-    var main = site.querySelector('main');
-    if (main) main.focus();
-    loadApp();
-  }
-
   function hexToBytes(hex) {
     var bytes = new Uint8Array(hex.length / 2);
     for (var i = 0; i < bytes.length; i++) {
@@ -144,6 +102,63 @@
       256
     );
     return toHex(new Uint8Array(bits)) === HASH;
+  }
+
+  function activeWorker(registration) {
+    var worker = registration.active || registration.installing || registration.waiting;
+    if (!worker) return Promise.reject(new Error('The proxy is not ready yet.'));
+    if (worker.state === 'activated') return Promise.resolve(worker);
+
+    return new Promise(function (resolve, reject) {
+      worker.addEventListener('statechange', function () {
+        if (worker.state === 'activated') resolve(worker);
+        if (worker.state === 'redundant') reject(new Error('The proxy failed to start.'));
+      });
+    });
+  }
+
+  function unlockProxy() {
+    if (!navigator.serviceWorker) {
+      return Promise.reject(new Error('This browser cannot run the proxy.'));
+    }
+    return navigator.serviceWorker
+      .register(base + 'sw.js', { scope: base + 'classes/' })
+      .then(activeWorker)
+      .then(function (worker) {
+        return new Promise(function (resolve, reject) {
+          var timer = setTimeout(function () {
+            reject(new Error('The proxy did not unlock. Try again.'));
+          }, 5000);
+
+          function onMessage(event) {
+            if (!event.data || event.data.type !== 'x-gate-unlocked') return;
+            clearTimeout(timer);
+            navigator.serviceWorker.removeEventListener('message', onMessage);
+            resolve();
+          }
+
+          navigator.serviceWorker.addEventListener('message', onMessage);
+          worker.postMessage({ type: 'x-gate-unlock' });
+        });
+      });
+  }
+
+  function openSite() {
+    setStatus('Unlocking the proxy\u2026');
+    openButton.disabled = true;
+    unlockProxy()
+      .then(function () {
+        if (STORAGE_KEY) {
+          try { sessionStorage.setItem(STORAGE_KEY, '1'); } catch (e) { /* private mode */ }
+        }
+        setStatus('Opening\u2026');
+        location.href = base + 'classes/english/route?url=' + encodeURIComponent(TARGET);
+      })
+      .catch(function (problem) {
+        openButton.disabled = !ack.checked;
+        setStatus('');
+        showError(problem && problem.message ? problem.message : 'Could not unlock the proxy.');
+      });
   }
 
   function setBusy(value) {
@@ -180,7 +195,7 @@
     }
   }
 
-  if (!gate || !site || !frame || !passwordStep || !warningStep || !form || !input || !submit || !ack || !openButton) {
+  if (!gate || !passwordStep || !warningStep || !form || !input || !submit || !ack || !openButton) {
     showError('The access gate is unavailable. Reload the page.');
     return;
   }
@@ -208,8 +223,7 @@
 
   openButton.addEventListener('click', function () {
     if (!ack.checked) return;
-    setStatus('Opening\u2026');
-    openSite(true);
+    openSite();
   });
 
   if (backButton) backButton.addEventListener('click', showPasswordStep);
@@ -235,11 +249,6 @@
     }
   });
 
-  if (document.documentElement.classList.contains('unlocked')) {
-    openSite(false);
-  } else {
-    input.focus();
-  }
-
+  input.focus();
   window.__xGateLoaded = true;
 })();
