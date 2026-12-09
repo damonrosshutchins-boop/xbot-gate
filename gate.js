@@ -140,7 +140,7 @@
       return Promise.reject(new Error('This browser cannot run the proxy.'));
     }
     return navigator.serviceWorker
-      .register(base + 'sw.js?v=7', { scope: base + 'classes/' })
+      .register(base + 'sw.js?v=8', { scope: base + 'classes/' })
       .then(activeWorker)
       .then(function (worker) {
         return new Promise(function (resolve, reject) {

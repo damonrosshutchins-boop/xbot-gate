@@ -78,8 +78,15 @@ const ALLOWED_HOSTS = [
 
 self.dynamic = dynamic;
 
+self.addEventListener("install", () => {
+  // Take the new proxy at once, so a fix never waits behind an old worker.
+  self.skipWaiting();
+});
+
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.delete("__dynamic$files"));
+  event.waitUntil(
+    Promise.all([caches.delete("__dynamic$files"), self.clients.claim()])
+  );
 });
 
 function encodeTarget(value) {
