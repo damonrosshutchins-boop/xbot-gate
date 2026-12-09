@@ -177,6 +177,37 @@ self.addEventListener("message", (event) => {
   );
 });
 
+// X-Bot's origin only accepts its own address in Origin/Referer, so a proxied
+// request has to present that address. Without this the target answers
+// {"error":"Origin not allowed"} with 403.
+function withTargetOrigin(event, target) {
+  let origin = null;
+  let host = "";
+  try {
+    const parsed = new URL(target);
+    origin = parsed.origin;
+    host = parsed.hostname.toLowerCase();
+  } catch (_) {
+    return event;
+  }
+  if (host !== "x-network.lol" && !host.endsWith(".x-network.lol")) return event;
+
+  const headers = new Headers(event.request.headers);
+  headers.set("origin", origin);
+  headers.set("referer", origin + "/");
+
+  let request;
+  try {
+    request = new Request(event.request, { headers });
+  } catch (_) {
+    return event;
+  }
+
+  const forwarded = Object.create(event);
+  Object.defineProperty(forwarded, "request", { value: request });
+  return forwarded;
+}
+
 self.addEventListener("fetch", (event) => {
   event.respondWith(
     (async function () {
@@ -205,8 +236,10 @@ self.addEventListener("fetch", (event) => {
       const assetRedirect = await redirectDynamicAsset(event);
       if (assetRedirect) return assetRedirect;
 
-      if (await dynamic.route(event)) {
-        const response = await dynamic.fetch(event);
+      const forwarded = target ? withTargetOrigin(event, target) : event;
+
+      if (await dynamic.route(forwarded)) {
+        const response = await dynamic.fetch(forwarded);
         return await rewriteTargetHtml(response);
       }
 
