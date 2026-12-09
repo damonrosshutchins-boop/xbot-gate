@@ -25,33 +25,82 @@
   html, body { height: 100%; }
   body {
     margin: 0;
-    display: grid;
-    place-items: center;
-    padding: 24px;
+    display: flex;
+    flex-direction: column;
     min-height: 100vh;
     min-height: 100dvh;
-    background: radial-gradient(circle at 50% 22%, rgba(11, 194, 207, 0.14), transparent 44%), var(--bg);
+    background: var(--bg);
     color: var(--text);
     font: 14px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  #site { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  #site[inert] { visibility: hidden; }
+  header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 14px;
+    height: 46px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; font-weight: 650; white-space: nowrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(11, 194, 207, 0.16); flex: none; }
+  .via { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .badge {
+    padding: 2px 6px; border: 1px solid rgba(231, 199, 106, 0.4); border-radius: 999px;
+    color: #e7c76a; font-size: 10px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  .open {
+    flex: 0 0 auto; padding: 7px 11px; border: 1px solid var(--line); border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04); color: var(--text); font-size: 12px;
+    font-weight: 600; text-decoration: none;
+  }
+  .open:hover { background: rgba(255, 255, 255, 0.1); }
+  main { position: relative; flex: 1 1 auto; min-height: 0; background: #000; }
+  iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: #000; }
+  .loading {
+    position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px;
+    padding: 24px; background: var(--bg); transition: opacity 0.35s ease; text-align: center;
+  }
+  .loading.done { opacity: 0; pointer-events: none; }
+  .spinner {
+    width: 34px; height: 34px; border: 3px solid rgba(255, 255, 255, 0.14);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  .loading p { margin: 0; color: var(--muted); font-size: 13px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+    padding: 7px 12px; background: var(--panel); border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 11px; line-height: 1.35; text-align: center;
+  }
+  footer strong { color: #e7c76a; font-weight: 650; }
+  @media (max-width: 560px) { .via, .badge { display: none; } header { padding: 0 10px; gap: 8px; } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } .loading { transition: none; } }
+
+  html.unlocked #gate { display: none; }
+  #gate[hidden] { display: none; }
+  #gate {
+    position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px;
+    overflow: auto;
+    background: radial-gradient(circle at 50% 22%, rgba(11, 194, 207, 0.14), transparent 44%), var(--bg);
   }
   .gate-card {
-    width: min(100%, 430px);
-    max-height: calc(100dvh - 48px);
-    overflow: auto;
-    padding: 24px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    background: var(--panel);
+    width: min(100%, 430px); max-height: calc(100dvh - 48px); overflow: auto; padding: 24px;
+    border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
     box-shadow: 0 24px 70px -24px rgba(0, 0, 0, 0.9);
   }
-  .gate-brand { display: flex; align-items: center; gap: 9px; font-weight: 650; letter-spacing: -0.01em; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(11, 194, 207, 0.16); flex: none; }
+  .gate-brand { display: flex; align-items: center; gap: 9px; font-weight: 650; }
   .gate-badge {
     margin-left: auto; padding: 2px 6px; border: 1px solid rgba(231, 199, 106, 0.4);
     border-radius: 999px; color: #e7c76a; font-size: 10px; font-weight: 650;
     letter-spacing: 0.04em; text-transform: uppercase;
   }
-  h1 { margin: 20px 0 6px; font-size: 20px; line-height: 1.2; letter-spacing: -0.02em; }
+  h1 { margin: 20px 0 6px; font-size: 20px; line-height: 1.2; }
   h1:focus { outline: none; }
   .gate-copy { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.45; }
   label { display: block; margin: 0 0 7px; color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -75,10 +124,7 @@
   .gate-list { margin: 0 0 14px; padding-left: 20px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
   .gate-list li { margin: 0 0 6px; }
   .gate-list strong { color: #e8e8ee; }
-  .gate-confirm {
-    display: flex; align-items: flex-start; gap: 9px; margin: 0; color: #e8e8ee;
-    font-size: 12.5px; font-weight: 400; line-height: 1.45; cursor: pointer;
-  }
+  .gate-confirm { display: flex; align-items: flex-start; gap: 9px; margin: 0; color: #e8e8ee; font-size: 12.5px; cursor: pointer; }
   .gate-confirm input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--accent); cursor: pointer; }
   .gate-actions { display: flex; gap: 8px; margin-top: 14px; }
   .gate-actions #gate-open { margin-top: 0; }
@@ -86,12 +132,36 @@
     flex: 0 0 34%; height: 42px; border: 1px solid var(--line); border-radius: 8px;
     background: transparent; color: var(--text); font: inherit; font-weight: 650; cursor: pointer;
   }
-  .gate-status { margin: -2px 0 12px; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.45; }
+  .gate-status { margin: -2px 0 12px; color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; }
   .gate-status:empty { display: none; }
-  @media (max-width: 560px) { body { padding: 14px; } .gate-card { padding: 20px; } }
+  @media (max-width: 560px) { #gate { padding: 14px; } .gate-card { padding: 20px; } }
 </style>
 </head>
 <body>
+  <div id="site" inert aria-hidden="true">
+    <header>
+      <div class="brand">
+        <span class="dot" aria-hidden="true"></span>
+        <span>X-Bot</span>
+        <span class="badge">third-party</span>
+        <span class="via">proxied</span>
+      </div>
+      <a class="open" href="https://xbot.x-network.lol/" target="_blank" rel="noopener noreferrer">Open direct&nbsp;&#8599;</a>
+    </header>
+
+    <main tabindex="-1">
+      <iframe id="game" title="X-Bot" allow="fullscreen; autoplay; clipboard-write"></iframe>
+      <div class="loading" id="loading" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Loading X-Bot&hellip;</p>
+      </div>
+    </main>
+
+    <footer>
+      <span><strong>Third-party Blooket tool.</strong> Never enter your Blooket password here.</span>
+    </footer>
+  </div>
+
   <div id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
     <div class="gate-card">
       <div class="gate-brand">
@@ -102,7 +172,7 @@
 
       <section id="gate-password-step">
         <h1 id="gate-title">Enter access password</h1>
-        <p class="gate-copy">This page opens a third-party Blooket tool through a proxy. Enter the access password to continue.</p>
+        <p class="gate-copy">This page shows a third-party Blooket tool through a proxy. Enter the access password to continue.</p>
         <form id="gate-form" novalidate onsubmit="return false">
           <label for="gate-password">Password</label>
           <input id="gate-password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
@@ -116,8 +186,8 @@
         <h1 id="gate-warning-title" tabindex="-1">Before you open it</h1>
         <p class="gate-status" id="gate-status" role="status" aria-live="polite"></p>
         <div class="gate-danger">
-          <strong>This is a third-party tool, not Blooket.</strong> You are about to open X-Bot at
-          <code>x-network.lol</code> through a proxy. This project does not control it.
+          <strong>This is a third-party tool, not Blooket.</strong> The frame shows X-Bot at
+          <code>xbot.x-network.lol</code>, loaded through a proxy. This project does not control it.
         </div>
         <ul class="gate-list">
           <li><strong>Never enter your Blooket password.</strong> X-Bot is served by X-Network, not Blooket.</li>
@@ -140,7 +210,7 @@
   </div>
 
   <script src="config.js?v=9"></script>
-  <script src="gate.js?v=6"></script>
+  <script src="gate.js?v=7"></script>
   <script>
     if (!window.__xGateLoaded) {
       var gateErrorEl = document.getElementById('gate-error');

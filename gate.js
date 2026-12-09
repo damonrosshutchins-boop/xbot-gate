@@ -1,8 +1,8 @@
 // Access gate and warning step.
 //
 // Only a salted PBKDF2-SHA256 verifier is stored here; the access password is
-// not in this repository. The proxy is not unlocked and the page does not
-// navigate until the password matches and the third-party warning is
+// not in this repository. The proxy is not unlocked and the frame is not
+// loaded until the password matches and the third-party warning is
 // acknowledged.
 (function () {
   'use strict';
@@ -19,10 +19,13 @@
   var base = path.slice(0, path.lastIndexOf('/') + 1);
 
   var gate = document.getElementById('gate');
+  var site = document.getElementById('site');
+  var frame = document.getElementById('game');
+  var loading = document.getElementById('loading');
+  var statusLine = document.getElementById('gate-status');
   var passwordStep = document.getElementById('gate-password-step');
   var warningStep = document.getElementById('gate-warning-step');
   var warningTitle = document.getElementById('gate-warning-title');
-  var statusEl = document.getElementById('gate-status');
   var form = document.getElementById('gate-form');
   var input = document.getElementById('gate-password');
   var errorEl = document.getElementById('gate-error');
@@ -32,6 +35,7 @@
   var backButton = document.getElementById('gate-back');
 
   var busy = false;
+  var frameLoaded = false;
 
   function showError(message) {
     if (!errorEl) return;
@@ -46,7 +50,7 @@
   }
 
   function setStatus(message) {
-    if (statusEl) statusEl.textContent = message || '';
+    if (statusLine) statusLine.textContent = message || '';
   }
 
   function showWarningStep() {
@@ -57,6 +61,7 @@
     setStatus('');
     ack.checked = false;
     openButton.disabled = true;
+    openButton.textContent = 'Open';
     warningTitle.focus();
   }
 
@@ -68,6 +73,19 @@
     setStatus('');
     input.value = '';
     input.focus();
+  }
+
+  function setLocked(locked) {
+    document.documentElement.classList.toggle('unlocked', !locked);
+    gate.hidden = !locked;
+    if (!site) return;
+    if (locked) {
+      site.setAttribute('inert', '');
+      site.setAttribute('aria-hidden', 'true');
+    } else {
+      site.removeAttribute('inert');
+      site.setAttribute('aria-hidden', 'false');
+    }
   }
 
   function hexToBytes(hex) {
@@ -143,6 +161,12 @@
       });
   }
 
+  // The frame address is the proxy route for the target link, served from this
+  // same origin. The worker address is never put in the page.
+  function proxyUrl() {
+    return base + 'classes/english/route?url=' + encodeURIComponent(TARGET);
+  }
+
   function openSite() {
     setStatus('Unlocking the proxy\u2026');
     openButton.disabled = true;
@@ -151,8 +175,22 @@
         if (STORAGE_KEY) {
           try { sessionStorage.setItem(STORAGE_KEY, '1'); } catch (e) { /* private mode */ }
         }
-        setStatus('Opening\u2026');
-        location.href = base + 'classes/english/route?url=' + encodeURIComponent(TARGET);
+        setStatus('');
+        setLocked(false);
+        if (!frame) return;
+        if (!frameLoaded) {
+          frameLoaded = true;
+          frame.addEventListener('load', function () {
+            if (loading) loading.classList.add('done');
+          });
+          // A frame that never fires load must not leave the overlay up.
+          setTimeout(function () {
+            if (loading) loading.classList.add('done');
+          }, 12000);
+          frame.src = proxyUrl();
+        }
+        var main = site ? site.querySelector('main') : null;
+        if (main) main.focus();
       })
       .catch(function (problem) {
         openButton.disabled = !ack.checked;
