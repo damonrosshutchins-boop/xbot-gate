@@ -1,3 +1,44 @@
+// X-Bot answers 403 {"error":"Origin not allowed"} when an Origin header
+// reaches it, and the Dynamic client asks the worker to forward this page's
+// Origin. Wrap fetch before the client is imported, so the wrapper is the one
+// it calls, and drop those names from the forward list.
+(function () {
+  var nativeFetch = self.fetch.bind(self);
+
+  function dropOrigin(list) {
+    return list
+      .split(",")
+      .map(function (name) { return name.trim(); })
+      .filter(function (name) {
+        return name && name.toLowerCase() !== "origin" && name.toLowerCase() !== "referer";
+      })
+      .join(",");
+  }
+
+  function cleanHeaders(headers) {
+    if (!headers) return;
+    if (typeof headers.get === "function" && typeof headers.set === "function") {
+      var value = headers.get("x-bare-forward-headers");
+      if (value) headers.set("x-bare-forward-headers", dropOrigin(value));
+      return;
+    }
+    if (typeof headers === "object") {
+      for (var key in headers) {
+        if (key.toLowerCase() === "x-bare-forward-headers" && typeof headers[key] === "string") {
+          headers[key] = dropOrigin(headers[key]);
+        }
+      }
+    }
+  }
+
+  self.fetch = function (input, init) {
+    if (init && init.headers) {
+      try { cleanHeaders(init.headers); } catch (_) { /* leave it alone */ }
+    }
+    return nativeFetch(input, init);
+  };
+})();
+
 importScripts("./config.js?v=9");
 importScripts("./work/dynamic.config.js?v=9");
 importScripts("./work/dynamic.worker.js?v=9");
@@ -176,46 +217,6 @@ self.addEventListener("message", (event) => {
       })
   );
 });
-
-// X-Bot answers 403 {"error":"Origin not allowed"} when an Origin header
-// reaches it. The Dynamic client asks the worker to forward this page's
-// Origin, so drop that name from the forward list on the way out.
-(function () {
-  var nativeFetch = self.fetch.bind(self);
-
-  function dropOrigin(list) {
-    return list
-      .split(",")
-      .map(function (name) { return name.trim(); })
-      .filter(function (name) {
-        return name && name.toLowerCase() !== "origin" && name.toLowerCase() !== "referer";
-      })
-      .join(",");
-  }
-
-  function cleanHeaders(headers) {
-    if (!headers) return;
-    if (typeof headers.get === "function" && typeof headers.set === "function") {
-      var value = headers.get("x-bare-forward-headers");
-      if (value) headers.set("x-bare-forward-headers", dropOrigin(value));
-      return;
-    }
-    if (typeof headers === "object") {
-      for (var key in headers) {
-        if (key.toLowerCase() === "x-bare-forward-headers" && typeof headers[key] === "string") {
-          headers[key] = dropOrigin(headers[key]);
-        }
-      }
-    }
-  }
-
-  self.fetch = function (input, init) {
-    if (init && init.headers) {
-      try { cleanHeaders(init.headers); } catch (_) { /* leave it alone */ }
-    }
-    return nativeFetch(input, init);
-  };
-})();
 
 self.addEventListener("fetch", (event) => {
   event.respondWith(
