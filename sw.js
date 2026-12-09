@@ -106,14 +106,22 @@ function encodeTarget(value) {
 // through the proxy and never to the raw site.
 function withLinkGuard(html) {
   const base = self.__PRIVATE_KAHOOT_BASE__ || "/";
-  const tag = '<script src="' + base + 'work/gate-links.js?v=2"></script>';
+  const tag = '<script src="' + base + 'work/gate-links.js?v=3"></script>';
   if (html.includes(tag)) return html;
 
   const head = /<head(\s[^>]*)?>/i.exec(html);
-  if (!head) return tag + html;
+  if (head) {
+    const at = head.index + head[0].length;
+    return html.slice(0, at) + tag + html.slice(at);
+  }
 
-  const at = head.index + head[0].length;
-  return html.slice(0, at) + tag + html.slice(at);
+  // No head: keep the doctype first, so the page does not fall into quirks mode.
+  const doctype = /<!doctype[^>]*>/i.exec(html);
+  if (doctype) {
+    const at = doctype.index + doctype[0].length;
+    return html.slice(0, at) + tag + html.slice(at);
+  }
+  return tag + html;
 }
 
 function rewriteTargetHtml(response) {
@@ -134,6 +142,8 @@ function rewriteTargetHtml(response) {
 
     const headers = new Headers(response.headers);
     headers.delete("content-length");
+    // The body is text now, so a compressed header would be wrong.
+    headers.delete("content-encoding");
     return new Response(rewritten, {
       status: response.status,
       statusText: response.statusText,

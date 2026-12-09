@@ -1,9 +1,9 @@
 // Keep links inside the proxied page.
 //
-// Dynamic rewrites a click that the site's own router handles, but a plain
-// link to "/bot" still points at the raw site, and a new tab opens the raw
-// site too. This script sends every link to the proxied address instead, so
-// the page loads through the proxy and stays in the gate.
+// A plain link to "/bot" points at the raw site, so a click, a middle click,
+// a new tab or "Copy link address" would leave the proxy. This script puts
+// the proxied address into the link itself before the browser uses it, and
+// sends a normal click to the same addressed page as a full load.
 (function () {
   "use strict";
 
@@ -13,6 +13,7 @@
 
   var prefix = cfg.prefix;
   var proxyOrigin = location.origin;
+  var siteOrigin = "";
 
   function encode(value) {
     if (dyn && dyn.encoding && dyn.encoding.encode) {
@@ -33,15 +34,17 @@
 
   // The address of the site that this page really shows.
   function targetOrigin() {
+    if (siteOrigin) return siteOrigin;
     try {
-      return new URL(document.baseURI).origin;
+      siteOrigin = new URL(document.baseURI).origin;
     } catch (error) {
-      return null;
+      siteOrigin = null;
     }
+    return siteOrigin;
   }
 
-  // Make the proxied address for a link, or null when the link is external.
-  function proxyUrlFor(href) {
+  // The proxied address for a link, or null when the link is not that site.
+  function proxiedFor(href) {
     var url;
     try {
       url = new URL(href, document.baseURI);
@@ -50,15 +53,18 @@
     }
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
 
-    var origin = targetOrigin();
-    if (!origin || url.origin !== origin) return null;
-    if (url.href.indexOf(proxyOrigin + prefix) === 0) return url.href;
+    if (url.origin === proxyOrigin) {
+      // Already inside the proxy. Anything else on our origin is our own page.
+      return url.pathname.indexOf(prefix) === 0 ? url.href : null;
+    }
+    if (url.origin !== targetOrigin()) return null;
 
-    return proxyOrigin + prefix + encode(url.href);
+    // Leave "#section" as a real fragment, so the page still scrolls to it.
+    var address = proxyOrigin + prefix + encode(url.origin + url.pathname + url.search);
+    return url.hash ? address + url.hash : address;
   }
 
-  function linkFrom(target) {
-    var node = target;
+  function linkFrom(node) {
     while (node) {
       if (node.nodeType === 1 && node.tagName === "A") {
         return node.hasAttribute("href") ? node : null;
@@ -68,19 +74,31 @@
     return null;
   }
 
+  function usable(link) {
+    var href = link.getAttribute("href");
+    // "#" links only scroll this page; javascript: links are page buttons.
+    if (!href || href.charAt(0) === "#" || /^\s*javascript:/i.test(href)) return null;
+    if (link.hasAttribute("download")) return null;
+    return href;
+  }
+
+  // Put the proxied address in the link, so the browser menu also uses it.
+  function proxify(link) {
+    if (!usable(link)) return;
+    var proxied = proxiedFor(link.href);
+    if (proxied && proxied !== link.getAttribute("href")) {
+      link.setAttribute("href", proxied);
+    }
+  }
+
   function openLink(event, newTab) {
     if (event.defaultPrevented) return;
     if (event.type === "click" && event.button !== 0) return;
 
     var link = linkFrom(event.target);
-    if (!link) return;
+    if (!link || !usable(link)) return;
 
-    var href = link.getAttribute("href");
-    // "#" links only scroll this page; javascript: links are page buttons.
-    if (!href || href.charAt(0) === "#" || /^\s*javascript:/i.test(href)) return;
-    if (link.hasAttribute("download")) return;
-
-    var proxied = proxyUrlFor(link.href);
+    var proxied = proxiedFor(link.href);
     if (!proxied) return;
 
     event.preventDefault();
@@ -109,6 +127,14 @@
 
     location.assign(proxied);
   }
+
+  function prepare(event) {
+    var link = linkFrom(event.target);
+    if (link) proxify(link);
+  }
+
+  document.addEventListener("pointerdown", prepare, true);
+  document.addEventListener("contextmenu", prepare, true);
 
   document.addEventListener(
     "click",
