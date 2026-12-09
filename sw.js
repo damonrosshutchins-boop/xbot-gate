@@ -15,11 +15,31 @@
       .join(",");
   }
 
+  // The Origin can arrive two ways: as a name to forward, or already inside
+  // the serialised target headers. Strip it from both.
+  function dropFromBare(headers) {
+    var value = headers.get("x-bare-headers");
+    if (!value) return;
+    var parsed;
+    try { parsed = JSON.parse(value); } catch (_) { return; }
+    if (!parsed || typeof parsed !== "object") return;
+    var changed = false;
+    for (var key in parsed) {
+      var lower = key.toLowerCase();
+      if (lower === "origin" || lower === "referer" || lower === "host") {
+        delete parsed[key];
+        changed = true;
+      }
+    }
+    if (changed) headers.set("x-bare-headers", JSON.stringify(parsed));
+  }
+
   function cleanHeaders(headers) {
     if (!headers) return;
     if (typeof headers.get === "function" && typeof headers.set === "function") {
       var value = headers.get("x-bare-forward-headers");
       if (value) headers.set("x-bare-forward-headers", dropOrigin(value));
+      dropFromBare(headers);
       return;
     }
     if (typeof headers === "object") {
