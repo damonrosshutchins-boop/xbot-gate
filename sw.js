@@ -200,7 +200,17 @@ function withTargetOrigin(event, target) {
   try {
     request = new Request(event.request, { headers });
   } catch (_) {
-    return event;
+    // A request with mode "navigate" cannot be copied, so rebuild it.
+    try {
+      request = new Request(event.request.url, {
+        method: event.request.method,
+        headers,
+        redirect: "manual",
+        credentials: "include",
+      });
+    } catch (_) {
+      return event;
+    }
   }
 
   const forwarded = Object.create(event);
