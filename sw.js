@@ -177,46 +177,45 @@ self.addEventListener("message", (event) => {
   );
 });
 
-// X-Bot's origin only accepts its own address in Origin/Referer, so a proxied
-// request has to present that address. Without this the target answers
-// {"error":"Origin not allowed"} with 403.
-function withTargetOrigin(event, target) {
-  let origin = null;
-  let host = "";
-  try {
-    const parsed = new URL(target);
-    origin = parsed.origin;
-    host = parsed.hostname.toLowerCase();
-  } catch (_) {
-    return event;
+// X-Bot answers 403 {"error":"Origin not allowed"} when an Origin header
+// reaches it. The Dynamic client asks the worker to forward this page's
+// Origin, so drop that name from the forward list on the way out.
+(function () {
+  var nativeFetch = self.fetch.bind(self);
+
+  function dropOrigin(list) {
+    return list
+      .split(",")
+      .map(function (name) { return name.trim(); })
+      .filter(function (name) {
+        return name && name.toLowerCase() !== "origin" && name.toLowerCase() !== "referer";
+      })
+      .join(",");
   }
-  if (host !== "x-network.lol" && !host.endsWith(".x-network.lol")) return event;
 
-  const headers = new Headers(event.request.headers);
-  headers.set("origin", origin);
-  headers.set("referer", origin + "/");
-
-  let request;
-  try {
-    request = new Request(event.request, { headers });
-  } catch (_) {
-    // A request with mode "navigate" cannot be copied, so rebuild it.
-    try {
-      request = new Request(event.request.url, {
-        method: event.request.method,
-        headers,
-        redirect: "manual",
-        credentials: "include",
-      });
-    } catch (_) {
-      return event;
+  function cleanHeaders(headers) {
+    if (!headers) return;
+    if (typeof headers.get === "function" && typeof headers.set === "function") {
+      var value = headers.get("x-bare-forward-headers");
+      if (value) headers.set("x-bare-forward-headers", dropOrigin(value));
+      return;
+    }
+    if (typeof headers === "object") {
+      for (var key in headers) {
+        if (key.toLowerCase() === "x-bare-forward-headers" && typeof headers[key] === "string") {
+          headers[key] = dropOrigin(headers[key]);
+        }
+      }
     }
   }
 
-  const forwarded = Object.create(event);
-  Object.defineProperty(forwarded, "request", { value: request });
-  return forwarded;
-}
+  self.fetch = function (input, init) {
+    if (init && init.headers) {
+      try { cleanHeaders(init.headers); } catch (_) { /* leave it alone */ }
+    }
+    return nativeFetch(input, init);
+  };
+})();
 
 self.addEventListener("fetch", (event) => {
   event.respondWith(
@@ -246,10 +245,8 @@ self.addEventListener("fetch", (event) => {
       const assetRedirect = await redirectDynamicAsset(event);
       if (assetRedirect) return assetRedirect;
 
-      const forwarded = target ? withTargetOrigin(event, target) : event;
-
-      if (await dynamic.route(forwarded)) {
-        const response = await dynamic.fetch(forwarded);
+      if (await dynamic.route(event)) {
+        const response = await dynamic.fetch(event);
         return await rewriteTargetHtml(response);
       }
 
