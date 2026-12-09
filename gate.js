@@ -93,6 +93,12 @@
       if (loading) loading.classList.add('done');
       setStatus('');
     });
+    // A frame opened in a background tab can finish loading before this
+    // handler is attached, which would leave the overlay up for good.
+    setTimeout(function () {
+      if (loading) loading.classList.add('done');
+      setStatus('');
+    }, 8000);
     frame.src = src;
   }
 
